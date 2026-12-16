@@ -1426,8 +1426,26 @@ aceitos. Setembro não foi reenviado, para não mexer no que já calibrou o mode
 
 Ficou **pior que a climatologia** em todas as antecedências. A taxa observada
 dobrou em relação a setembro (Brier clim. 0,085 → 0,153), e o modelo foi
-calibrado só com o setembro seco. `falta_calibrar` acendeu; recalibrar com
-outubro é decisão do usuário, como foi com setembro.
+calibrado só com o setembro seco. `falta_calibrar` acendeu.
+
+**Recalibrado com outubro no mesmo dia** (`sql/118`, reversão em
+`sql/118_reverter_calibracao_nov15.sql`). 2023 a 31/10/2026, **128.800
+município-dia** (+2.852). Mudança pequena: rajada 50–60 +0,197 → **+0,217**,
+60–70 +0,350 → **+0,373**, ≥70 +0,669 → **+0,677**; chuva 1–3 mm/h +0,155 →
+**+0,179**, 3–6 +0,216 → **+0,250**, ≥12 +0,376 → **+0,366**; CAPE ≥2k +0,195 →
+**+0,184**. Conferências: viés +0,03, MAE 8,50 (só base 8,91), alcance 38 de 92,
+curva até 31,3%, limiar 2,18 → **2,19**. Base por município (nível de 2025)
+idêntica.
+
+**Isto não explica nem conserta o skill negativo.** Os coeficientes mal mexeram,
+e a verificação mede as previsões congeladas, feitas com o modelo antigo e com
+o tempo **previsto** (não o ERA5) — o reescore com o limiar novo deu o mesmo
+−2% a −5%. Não há teste fora da amostra possível agora: outubro entrou no
+ajuste. O primeiro teste honesto do modelo novo é novembro, contra as previsões
+congeladas a partir de hoje. Se continuar abaixo da climatologia com a estação
+chuvosa já dentro da calibração, a suspeita passa a ser o driver previsto
+(rajada e chuva horária dos modelos contra o ERA5 usado no ajuste) ou o nível de
+2025 aplicado a 2026.
 
 **Defeito corrigido no passo 8:** ele registrava o mês do rodapé, que vale para o
 Brasil, e teria gravado novembro — acendendo "dado não baixado" no rodapé do
@@ -1734,6 +1752,7 @@ apoia neles.
 | 2026-11-16 | **Falha da REDEMET deixa de ser silenciosa; `/ouvi` vira verdade de campo** (usuário ouviu trovoada em São Pedro da Aldeia sem aviso; "As duas"). Diagnóstico: a REDEMET ficou 1h43 sem publicar quadros (12:40→14:23 BRT); o coletor respondia "ok", o boletim das 14:34 saiu sem trovoada; quando o dado voltou, a célula estava a 26 km (faixa 20-30\|1-4, chance 21% < corte de 40%) e o aviso da Região dos Lagos saiu às 14:37 sem citar a cidade. Mudanças (`sql/106`): (1) coletor acusa problema quando o quadro mais novo passa de 30 min (vai para `tempo_saude`); `tempo_tg_redemet_situacao()` faz o bot mandar UM aviso ao administrador quando a REDEMET cai e outro quando volta; o boletim mostra "sem leitura da REDEMET desde HHhMM". (2) `/ouvi <município>` grava em `tempo.trovoada_relato` o relato e o que o sistema via (distância mínima nos últimos 30 min, faixa, chance, aviso); `tempo.trovoada_relato_resumo` agrupa por distância. **Não mexe na chance** (que mede "chegou a 10 km"): com 2 pessoas relatando, a amostra é pequena e enviesada; serve para decidir com número se o corte deve cair para trovoada audível. Primeiro relato carregado à mão (16/11 14:34, 26 km). O bot publicado é a versão compactada (esbuild, sem comentários) de `functions/telegram/*.ts`, para caber na publicação pelo conector. |
 | 2026-11-16 | **Aviso de trovoada: atualização marcada, energia dentro do mesmo card, espera de 40 min** (pedidos do usuário: "40min"; "colocar uma TAG de atualização de status da região, daí não fica parecendo aviso repetido"; "o aviso de falta de energia precisa vir junto com o anterior, porque entrando um após o outro as leituras se perdem"). (1) Município novo numa região já avisada sai depois de 40 min, não 2 h (`sql/107`, parâmetro `trovoada_param.espera_novo_min`). (2) `tempo_tg_plano_trovoada` passa `atualizacao`, `anterior` e `novos` (`sql/108`); o card ganha a etiqueta "ATUALIZAÇÃO · aviso das HHhMM" no topo e "NOVO ·" em cada município que entrou; a legenda começa com 🔄. (3) O card separado "Risco de falta de energia agora" (de 08/11) deixa de existir: o risco vira uma seção do próprio aviso de trovoada, e o "O que fazer" junta as duas recomendações. |
 | 2026-11-16 | **"Informar evento" substitui o /ouvi** (pedido do usuário: "Troque \ouvi por \Informar Evento... opção de marcar mais de um evento... a região toda ou municípios da região"; leitura combinada: "se o bot avisou entra como confirmação, se não avisou entra como alerta para análise"). Comando `/evento` (o Telegram não aceita espaço nem maiúscula; no menu aparece "Informar evento"); `/ouvi` virou atalho com Trovoada marcada. Três telas na mesma mensagem, editada a cada toque: eventos (vários: trovoada, chuva forte, vento forte, granizo, alagamento, falta de luz) → região → região toda ou municípios (vários). As marcações viajam no próprio botão (máscaras de bits; `callback_data` tem 64 bytes). `sql/109`: `tempo.evento_relato` (uma linha por evento × município) e `tempo_tg_evento()`, que só conta como **confirmação** o aviso que **chegou ao celular** (trovoada enviada nas 2 h anteriores; INMET laranja/vermelho enviado; chuva forte medida enviada; Defesa Civil hidrológico; risco elétrico elevado/alto do boletim; rajada ≥ 60 km/h no boletim); o resto vai para **análise** com o que o sistema via (ex.: "o corte de 40% segurou o aviso"). Administrador recebe na hora os casos de análise de outras pessoas. Filas: `tempo.evento_resumo` e `tempo.evento_analise`. O relato do /ouvi de 14:34 foi copiado. |
+| 2026-12-16 | **Modelo de impacto recalibrado com outubro/2026** (pedido do usuário: "Sim, recalibrar"; `sql/118`, reversão em `sql/118_reverter_calibracao_nov15.sql`). 128.800 município-dia; coeficientes mudaram pouco (rajada ≥70 +0,669 → +0,677, chuva 1–3 +0,155 → +0,179, CAPE ≥2k +0,195 → +0,184); viés +0,03, MAE 8,50, alcance 38 de 92, limiar 2,18 → 2,19. Skill da verificação continua −2% a −5% (mede previsões congeladas com o modelo antigo); primeiro teste fora da amostra será novembro. Insumos de 15/11 guardados em `calibracao/_reserva_2026_nov15/`. Detalhes no §10.1. |
 | 2026-12-16 | **Outubro da ANEEL carregado** (pergunta do usuário: "Dados Aneel?"; depois "Sim, carregar"). Arquivo de 2026 corrigido em 10/12; RJ só até outubro (novembro do rodapé é de MG, SC e RS). 2.826 pares, 99.003 chamados; pontuação de 11/09 a 31/10 ficou de −2% a −5% contra a climatologia. Passo 8 passa a registrar o último mês do RJ, não o do rodapé. Recalibração não feita. Detalhes no §10.1. |
 | 2026-12-06 | **RADAR: pedido de acesso à informação enviado** (pergunta do usuário: "Aneel tem monitor em tempo real, realmente não é possível colhermos dados dele?"; depois "Sim, redigir" e "Pode registrar no PROJETO.md que o pedido foi enviado"). O painel tem aba Histórico por município, mas é Power BI embutido atrás do desafio da Cloudflare: coleta automática exigiria burlar a proteção, descartada. Pedido no Fala.BR, protocolo 48003.024032/2026-44, prazo 28/12/2026. Detalhes no §8.3. |
 | 2026-12-06 | **Portal da ANEEL com o arquivo de 2025 em todos os anos** (pedido do usuário: "Verificar se existem dados atualizados da Aneel"; depois "Sim, registrar"). A republicação de 26/11 deixou os parquets de 2017 a 2026 com o mesmo conteúdo (ocorrências de 2025, layout antigo); o de 2026 com jan–set sumiu. Nada novo a carregar, banco segue observado/calibrado até 30/09. Nada alterado no código nem no banco; detalhes no §10.1, "Primeira verificação de verdade". |

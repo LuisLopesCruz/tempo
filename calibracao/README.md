@@ -41,7 +41,7 @@ Depois aplique `v4.sql` como migration e recarregue o painel.
 que já existe, então antes de recalibrar mova para uma pasta de reserva
 `oc2026.parquet`, `era_2026_*` e `cape_2026_*`, senão a calibração roda com o
 arquivo velho da ANEEL e sem os meses novos de tempo. Foi o que se fez em 15/11
-(`_reserva_2026_set11/`).
+(`_reserva_2026_set11/`) e em 16/12 (`_reserva_2026_nov15/`).
 
 Precisa de `pandas` e `pyarrow` (`python -m pip install pyarrow`).
 
@@ -49,17 +49,17 @@ Precisa de `pandas` e `pyarrow` (`python -m pip install pyarrow`).
 
 O passo 3 imprime tudo isto. Se algum item destoar, **não aplique** — investigue.
 
-| Item | Referência (2023 a set/2026, recalibração de 2026-11-15) |
+| Item | Referência (2023 a out/2026, recalibração de 2026-12-16) |
 |---|---|
-| `b` monotônico nas três tabelas | faixa maior ⇒ `b` maior (exceção conhecida: CAPE 200–500 ≈ −0,005, ruído) |
-| viés | +0,04 |
-| MAE | 8,69 (só base: 9,09) |
+| `b` monotônico nas três tabelas | faixa maior ⇒ `b` maior (exceção conhecida: CAPE 200–500 ≈ −0,008, ruído) |
+| viés | +0,03 |
+| MAE | 8,50 (só base: 8,91) |
 | municípios que atingem o próprio p95 | 38 de 92 |
 | teto médio | 94% do p95 |
-| curva de probabilidade | monotônica, terminando em ~31,4% |
-| `limiar_dia_ruim` (p90) | 2,18 — atualizar `tempo.impacto_param` junto, o `v4.sql` não faz isso |
-| município-dia | 125.948 |
-| dias na faixa ≥70 km/h | 178 |
+| curva de probabilidade | monotônica, terminando em ~31,3% |
+| `limiar_dia_ruim` (p90) | 2,19 — atualizar `tempo.impacto_param` junto, o `v4.sql` não faz isso |
+| município-dia | 128.800 |
+| dias na faixa ≥70 km/h | 183 |
 
 Ao terminar, marque `tempo.aneel_arquivo.calibrado_ate` com o último dia
 calibrado: é o que o rodapé do painel usa para dizer se há dado da ANEEL fora
