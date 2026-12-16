@@ -1401,6 +1401,40 @@ atual não tem, e **para com erro antes de gravar qualquer coisa** — não
 corrompe o banco. Quando a ANEEL corrigir, conferir primeiro o rodapé
 (`DthIniOcorrencia` máximo em 2026 e layout novo) antes de rodar a carga.
 
+### Outubro carregado (2026-12-16)
+
+**A ANEEL corrigiu o de 2026 em 10/12** (294 MB, 10.048.486 ocorrências, layout
+novo). Os de 2017 a 2025 seguem todos com o conteúdo de 2025. O rodapé diz
+competência até **novembro**, mas isso vem de ~900 ocorrências de MG, SC e RS:
+**Light, Enel RJ, Energisa Nova Friburgo (CFLCL) e Copel no RJ vão só até
+outubro.** O atraso foi de ~40 dias, não 2 meses — uma observação só.
+
+Carga feita pelo banco (as chaves do passo 8 não estavam no terminal):
+**2.826 pares município-dia, 99.003 chamados, 92 municípios, 01 a 31/10**, todos
+aceitos. Setembro não foi reenviado, para não mexer no que já calibrou o modelo.
+`tempo.aneel_arquivo` registrado até **31/10**, com publicação em 10/12.
+
+**Pontuação, 11/09 a 31/10 (51 dias):**
+
+| antecedência | pares | Brier | Brier clim. | skill | taxa obs. |
+|---|---|---|---|---|---|
+| hoje | 3.489 | 0,1572 | 0,1528 | −2,8% | 18,8% |
+| D+1 | 3.455 | 0,1558 | 0,1527 | −2,0% | 18,8% |
+| D+2 | 3.422 | 0,1573 | 0,1533 | −2,6% | 18,9% |
+| D+3 | 3.391 | 0,1605 | 0,1544 | −4,0% | 19,1% |
+| D+4 | 3.350 | 0,1637 | 0,1558 | −5,0% | 19,3% |
+
+Ficou **pior que a climatologia** em todas as antecedências. A taxa observada
+dobrou em relação a setembro (Brier clim. 0,085 → 0,153), e o modelo foi
+calibrado só com o setembro seco. `falta_calibrar` acendeu; recalibrar com
+outubro é decisão do usuário, como foi com setembro.
+
+**Defeito corrigido no passo 8:** ele registrava o mês do rodapé, que vale para o
+Brasil, e teria gravado novembro — acendendo "dado não baixado" no rodapé do
+painel sem dado do RJ para baixar, e `tempo_aneel_arquivo` nunca recua. Agora,
+quando baixa, registra o último mês de competência do RJ e não manda dia
+posterior a ele.
+
 **`impacto_pontuar()` nunca tinha rodado e estava quebrada** (corrigida na
 `sql/100`): DELETE/UPDATE sem WHERE, que o Supabase barra quando a chamada vem
 pela API, e `brier` ambíguo entre a coluna de saída e a da tabela.
@@ -1700,6 +1734,7 @@ apoia neles.
 | 2026-11-16 | **Falha da REDEMET deixa de ser silenciosa; `/ouvi` vira verdade de campo** (usuário ouviu trovoada em São Pedro da Aldeia sem aviso; "As duas"). Diagnóstico: a REDEMET ficou 1h43 sem publicar quadros (12:40→14:23 BRT); o coletor respondia "ok", o boletim das 14:34 saiu sem trovoada; quando o dado voltou, a célula estava a 26 km (faixa 20-30\|1-4, chance 21% < corte de 40%) e o aviso da Região dos Lagos saiu às 14:37 sem citar a cidade. Mudanças (`sql/106`): (1) coletor acusa problema quando o quadro mais novo passa de 30 min (vai para `tempo_saude`); `tempo_tg_redemet_situacao()` faz o bot mandar UM aviso ao administrador quando a REDEMET cai e outro quando volta; o boletim mostra "sem leitura da REDEMET desde HHhMM". (2) `/ouvi <município>` grava em `tempo.trovoada_relato` o relato e o que o sistema via (distância mínima nos últimos 30 min, faixa, chance, aviso); `tempo.trovoada_relato_resumo` agrupa por distância. **Não mexe na chance** (que mede "chegou a 10 km"): com 2 pessoas relatando, a amostra é pequena e enviesada; serve para decidir com número se o corte deve cair para trovoada audível. Primeiro relato carregado à mão (16/11 14:34, 26 km). O bot publicado é a versão compactada (esbuild, sem comentários) de `functions/telegram/*.ts`, para caber na publicação pelo conector. |
 | 2026-11-16 | **Aviso de trovoada: atualização marcada, energia dentro do mesmo card, espera de 40 min** (pedidos do usuário: "40min"; "colocar uma TAG de atualização de status da região, daí não fica parecendo aviso repetido"; "o aviso de falta de energia precisa vir junto com o anterior, porque entrando um após o outro as leituras se perdem"). (1) Município novo numa região já avisada sai depois de 40 min, não 2 h (`sql/107`, parâmetro `trovoada_param.espera_novo_min`). (2) `tempo_tg_plano_trovoada` passa `atualizacao`, `anterior` e `novos` (`sql/108`); o card ganha a etiqueta "ATUALIZAÇÃO · aviso das HHhMM" no topo e "NOVO ·" em cada município que entrou; a legenda começa com 🔄. (3) O card separado "Risco de falta de energia agora" (de 08/11) deixa de existir: o risco vira uma seção do próprio aviso de trovoada, e o "O que fazer" junta as duas recomendações. |
 | 2026-11-16 | **"Informar evento" substitui o /ouvi** (pedido do usuário: "Troque \ouvi por \Informar Evento... opção de marcar mais de um evento... a região toda ou municípios da região"; leitura combinada: "se o bot avisou entra como confirmação, se não avisou entra como alerta para análise"). Comando `/evento` (o Telegram não aceita espaço nem maiúscula; no menu aparece "Informar evento"); `/ouvi` virou atalho com Trovoada marcada. Três telas na mesma mensagem, editada a cada toque: eventos (vários: trovoada, chuva forte, vento forte, granizo, alagamento, falta de luz) → região → região toda ou municípios (vários). As marcações viajam no próprio botão (máscaras de bits; `callback_data` tem 64 bytes). `sql/109`: `tempo.evento_relato` (uma linha por evento × município) e `tempo_tg_evento()`, que só conta como **confirmação** o aviso que **chegou ao celular** (trovoada enviada nas 2 h anteriores; INMET laranja/vermelho enviado; chuva forte medida enviada; Defesa Civil hidrológico; risco elétrico elevado/alto do boletim; rajada ≥ 60 km/h no boletim); o resto vai para **análise** com o que o sistema via (ex.: "o corte de 40% segurou o aviso"). Administrador recebe na hora os casos de análise de outras pessoas. Filas: `tempo.evento_resumo` e `tempo.evento_analise`. O relato do /ouvi de 14:34 foi copiado. |
+| 2026-12-16 | **Outubro da ANEEL carregado** (pergunta do usuário: "Dados Aneel?"; depois "Sim, carregar"). Arquivo de 2026 corrigido em 10/12; RJ só até outubro (novembro do rodapé é de MG, SC e RS). 2.826 pares, 99.003 chamados; pontuação de 11/09 a 31/10 ficou de −2% a −5% contra a climatologia. Passo 8 passa a registrar o último mês do RJ, não o do rodapé. Recalibração não feita. Detalhes no §10.1. |
 | 2026-12-06 | **RADAR: pedido de acesso à informação enviado** (pergunta do usuário: "Aneel tem monitor em tempo real, realmente não é possível colhermos dados dele?"; depois "Sim, redigir" e "Pode registrar no PROJETO.md que o pedido foi enviado"). O painel tem aba Histórico por município, mas é Power BI embutido atrás do desafio da Cloudflare: coleta automática exigiria burlar a proteção, descartada. Pedido no Fala.BR, protocolo 48003.024032/2026-44, prazo 28/12/2026. Detalhes no §8.3. |
 | 2026-12-06 | **Portal da ANEEL com o arquivo de 2025 em todos os anos** (pedido do usuário: "Verificar se existem dados atualizados da Aneel"; depois "Sim, registrar"). A republicação de 26/11 deixou os parquets de 2017 a 2026 com o mesmo conteúdo (ocorrências de 2025, layout antigo); o de 2026 com jan–set sumiu. Nada novo a carregar, banco segue observado/calibrado até 30/09. Nada alterado no código nem no banco; detalhes no §10.1, "Primeira verificação de verdade". |
 | 2026-11-24 | **Quarentena de pluviômetro** (pedido do usuário: "Pode fazer as duas"; `sql/117`). Toda segunda, `tempo.qc_pedir()` (09h30 UTC) pede ao Open-Meteo, via pg_net e sem custo, a chuva horária do ERA5 e da análise do ECMWF IFS para 28 dias, terminando 7 dias atrás. `tempo.qc_avaliar()` (09h40 UTC) compara, nas mesmas horas, o medido (média das estações) com as duas referências e com os vizinhos a até 40 km. **Baixo:** medido < 35% do menor entre ERA5 e IFS (com ≥ 30 mm na referência) e < 40% da razão mediana dos vizinhos. **Alto:** medido > 2,2× o maior (com ≥ 60 mm medidos) e > 2× os vizinhos. Janela seca ou cobertura < 60% das horas não decide nada. Os vizinhos entram porque o ERA5 também erra, sobretudo na serra. A quarentena esconde as horas do pluviômetro em `tempo.obs_horaria` (a original virou `obs_horaria_bruta`, que só a avaliação lê). Com isso, ele sai da verificação nova, do aviso de chuva forte, do boletim e do card do município ("sem pluviômetro com leitura"), e o risco elétrico do dia (`drivers_dia`) usa a chuva prevista. Os pares antigos ficam no banco e são filtrados em `atualizar_skill` e `atualizar_calibracao`: é reversível, e um "ok" posterior encerra a quarentena. Histórico em `tempo.pluviometro_avaliacao`. **Primeira avaliação (11/09-18/11):** 5 em quarentena, todos "baixo": Mendes (0 mm contra 417/433), Areal (70 contra 597/418), Três Rios (40 contra 364/409), São Sebastião do Alto (68 contra 430/375) e Santa Maria Madalena (124 contra 436/415). 55 ok e 12 sem teste por cobertura curta, entre eles os 3 "altos" do estudo (Levy Gasparian, Paty do Alferes, Queimados), Carmo e Japeri. Calibração refeita: k6 26,3 → 28,6%; k7 37,8 → 41,2%; k8 45,4 → 49,8%. Pesos: mudança máxima de 0,056. |

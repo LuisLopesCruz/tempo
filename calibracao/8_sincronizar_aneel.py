@@ -178,10 +178,10 @@ def main():
     mes = maior_mes(md, nomes)
     print("parquet %s publicado em %s, cobre ate o mes %s (rodape: %.0f KB)"
           % (ano_alvo, alvo["last_modified"][:10], mes, f.baixado / 1024))
-    if mes:
-        registrar_arquivo(ano_alvo, mes, alvo.get("last_modified"))
 
     if mes is None or mes < mes_alvo:
+        if mes:
+            registrar_arquivo(ano_alvo, mes, alvo.get("last_modified"))
         print("ainda nao alcanca o mes %d. Nada a ingerir — custou %.0f KB."
               % (mes_alvo, f.baixado / 1024))
         print("batimento:", enviar([]))
@@ -189,18 +189,30 @@ def main():
 
     print("alcancou. Baixando as 2 colunas...")
     t0 = time.time()
-    tab = pf.read(columns=["CodMunicipioIBGE", "DthIniOcorrencia"])
+    tab = pf.read(columns=["CodMunicipioIBGE", "DthIniOcorrencia", "NumMesCompetencia"])
 
+    import calendar
     import pandas as pd
     d = tab.to_pandas()
     d["ibge"] = pd.to_numeric(d.CodMunicipioIBGE, errors="coerce")
     d = d[(d.ibge >= 3300000) & (d.ibge < 3400000)]          # so o RJ
     d["dia"] = pd.to_datetime(d.DthIniOcorrencia, errors="coerce").dt.date
     d = d.dropna(subset=["ibge", "dia"])
+
+    # O mes do rodape vale para o Brasil, nao para o RJ. Em 10/12/2026 o arquivo
+    # ia ate novembro por causa de ~900 ocorrencias de MG, SC e RS; Light e Enel
+    # RJ so tinham ate outubro. Registrar novembro acenderia "dado nao baixado"
+    # no rodape, e tempo_aneel_arquivo nunca recua (greatest). Vale o ultimo mes
+    # do RJ, e dia depois dele nao entra (seria dia parcial contado como dia calmo).
+    mes_rj = int(pd.to_numeric(d.NumMesCompetencia, errors="coerce").max())
+    fim_rj = pd.Timestamp(ano_alvo, mes_rj, calendar.monthrange(ano_alvo, mes_rj)[1]).date()
+    print("RJ vai ate o mes %d (rodape dizia %d)" % (mes_rj, mes))
+    registrar_arquivo(ano_alvo, mes_rj, alvo.get("last_modified"))
+
     # Corte pelo que interessa: o servidor so aceita dia com previsao congelada,
     # mas mandar o ano inteiro seria megabytes de JSON a toa.
     de = pd.to_datetime(est["previsto_de"]).date()
-    d = d[d.dia >= de]
+    d = d[(d.dia >= de) & (d.dia <= fim_rj)]
     g = d.groupby(["ibge", "dia"]).size().reset_index(name="chamados")
     print("%s municipio-dia do RJ, de %s a %s (%.0f MB, %.0f s)"
           % (f"{len(g):,}", g.dia.min(), g.dia.max(), f.baixado / 1e6, time.time() - t0))
